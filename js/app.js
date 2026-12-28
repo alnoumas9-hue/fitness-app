@@ -5,7 +5,7 @@ const ORDER = DAYS.flatMap(d => d.ex), num = x => Number.isFinite(+x) ? +x : 0;
 
 /* ---------- state ---------- */
 const KEY = 'fiveday.v1';
-let S = { lang: 'ar', sessions: [], active: null, gone: {} };
+let S = { lang: 'ar', sessions: [], active: null, gone: {}, goal: 5 };
 try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.sessions) S = { ...S, ...o }; } catch {}
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 /* cloud copy: one private document per finished workout, merged by id */
@@ -18,13 +18,13 @@ const cloud = async () => {
     const c = db.collection('data/users/' + id), snap = await c.get(); const have = {}; col = c;
     snap.docs.forEach(d => { const x = d.data(); have[d.id] = 1; if (x.deleted) { S.gone[d.id] = 1; S.sessions = S.sessions.filter(s => s.id !== d.id); } else if (S.gone[d.id]) push({ id: d.id, deleted: true }); else if (!S.sessions.some(s => s.id === d.id)) S.sessions.push(JSON.parse(JSON.stringify(x))); });
     S.sessions.sort((a, b) => a.start - b.start); if (!snap.metadata?.fromCache) S.sessions.forEach(s => have[s.id] || push(s)); sync = 'cloud'; persist();
-    if (['today', 'progress'].includes(route())) draw(true);
+    if (['home', 'today', 'progress'].includes(route())) draw(true);
   } catch { sync = 'error'; }
 };
 
 /* ---------- text ---------- */
 const L = () => S.lang === 'ar' ? 1 : 0, t = a => a[L()], W = {
-  brand: ['Five-day strength', 'برنامج الخمسة أيام'], today: ['Workout', 'التمرين'], library: ['Library', 'المكتبة'], progress: ['Progress', 'التقدّم'],
+  brand: ['Five-day strength', 'برنامج الخمسة أيام'], home: ['Home', 'الرئيسية'], today: ['Workout', 'التمرين'], library: ['Library', 'المكتبة'], progress: ['Progress', 'التقدّم'],
   start: ['Start workout', 'ابدأ التمرين'], resume: ['Resume workout', 'أكمل التمرين'], day: ['Day', 'اليوم'], next: ['Next up', 'التالي في برنامجك'], exs: ['exercises', 'تمارين'], about: ['about', 'نحو'], min: ['min', 'دقيقة'],
   search: ['Search exercises or muscles', 'ابحث عن تمرين أو عضلة'], all: ['All', 'الكل'], none: ['No exercise matches. Try another word or category.', 'لا يوجد تمرين مطابق. جرّب كلمة أو فئة أخرى.'],
   lvl: ['Difficulty', 'المستوى'], l1: ['Beginner', 'مبتدئ'], l2: ['Intermediate', 'متوسط'], l3: ['Advanced', 'متقدم'], sets: ['Sets × reps', 'المجموعات × التكرارات'], rest: ['Rest', 'الراحة'], sec: ['sec', 'ث'], equip: ['Equipment', 'المعدات'],
@@ -62,6 +62,26 @@ const advise = id => {
   return { w: top, why: 'same' };
 };
 const nextDay = () => S.sessions.length ? (num(S.sessions[S.sessions.length - 1].day) + 1) % 5 : 0;
+
+/* ---------- weekly tracker and milestones: always worked out from the saved workouts ---------- */
+Object.assign(W, {
+  hi0: ['Good morning', 'صباح الخير'], hi1: ['Good evening', 'مساء الخير'], wel: ['Your first workout is ready.', 'أول تمرين لك جاهز.'], upnext: ['Up next', 'تمرينك القادم'], wip: ['Workout in progress', 'لديك تمرين لم يكتمل'],
+  thisweek: ['This week', 'هذا الأسبوع'], goal: ['Weekly goal', 'هدفك الأسبوعي'], days: ['days', 'أيام'], less: ['Lower the goal', 'قلّل الهدف'], more: ['Raise the goal', 'زد الهدف'], hit: ['Goal reached. Well done.', 'حققت هدف الأسبوع، أحسنت.'], left: ['Days left to reach your goal', 'الأيام المتبقية لتحقيق هدفك'], streak: ['Weeks in a row on goal', 'أسابيع متتالية حققت فيها الهدف'],
+  miles: ['Milestones', 'الإنجازات'], nextm: ['Next milestone', 'الإنجاز القادم'], allm: ['You have reached every milestone.', 'حققت كل الإنجازات.'], got: ['Reached', 'تحقق'], newm: ['New milestone', 'إنجاز جديد'], bravo: ['Well done, you finished', 'أحسنت، أنهيت'], total: ['Workouts completed', 'التمارين المكتملة'], trained: ['Trained', 'تمرّنت'], nott: ['No workout', 'بلا تمرين']
+});
+const midnight = ms => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+const weekOf = (ms, off = 0) => { const d = midnight(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay() + off * 7).getTime(); };
+const goalOf = () => Math.min(7, Math.max(1, Math.round(num(S.goal)) || 5));
+const weekDays = (list, wk) => new Set(list.filter(s => weekOf(num(s.start)) === wk).map(s => new Date(num(s.start)).getDay()));
+const streak = list => { let n = 0, i = weekDays(list, weekOf(Date.now())).size >= goalOf() ? 0 : -1; while (weekDays(list, weekOf(Date.now(), i)).size >= goalOf()) { n++; i--; } return n; };
+const MILES = [[1, 'First workout', 'أول تمرين'], [5, '5 workouts', '5 تمارين'], [10, '10 workouts', '10 تمارين'], [25, '25 workouts', '25 تمرينًا'], [50, '50 workouts', '50 تمرينًا'], [100, '100 workouts', '100 تمرين'], [200, '200 workouts', '200 تمرين']];
+const miles = list => {
+  const out = MILES.map(m => ({ n: [m[1], m[2]], have: Math.min(list.length, m[0]), need: m[0], at: list[m[0] - 1]?.start }));
+  const seenD = new Set(); let full = 0, sets = 0; const setAt = {}; for (const s of list) { seenD.add(num(s.day)); if (seenD.size === 5 && !full) full = s.start; sets += Object.values(s.sets).reduce((a, x) => a + x.length, 0); for (const k of [100, 500, 1000]) if (sets >= k && !setAt[k]) setAt[k] = s.start; }
+  out.splice(2, 0, { n: ['All 5 programme days', 'أيام البرنامج الخمسة كلها'], have: seenD.size, need: 5, at: full });
+  [[100, '100 sets', '100 مجموعة'], [500, '500 sets', '500 مجموعة'], [1000, '1000 sets', '1000 مجموعة']].forEach(([k, en, ar]) => out.push({ n: [en, ar], have: Math.min(sets, k), need: k, at: setAt[k] }));
+  return out.map(m => ({ ...m, ok: m.have >= m.need }));
+};
 
 /* ---------- 3D stage ---------- */
 const stage = document.createElement('div'); stage.className = 'stage'; stage.dir = 'ltr';
@@ -138,6 +158,20 @@ const exRow = (id, extra = '') => { const e = EX[id]; return `<a class="row" hre
 const mins = d => Math.round(DAYS[d].ex.reduce((s, id) => s + EX[id].sets * (EX[id].rest + 45), 0) / 60 / 5) * 5;
 let pickDay = null;
 const V = {
+  home() {
+    const L0 = S.sessions, d = S.active ? S.active.day : nextDay(), D = DAYS[d], now = Date.now(), wk = weekOf(now), on = weekDays(L0, wk), g = goalOf(), M = miles(L0), nx = M.filter(m => !m.ok).sort((a, b) => b.have / b.need - a.have / a.need)[0], today = new Date(now).getDay(), dn = lib.done; lib.done = null;
+    const dname = (i, f) => new Date(2023, 0, 1 + i).toLocaleDateString(S.lang === 'ar' ? 'ar' : 'en-GB', { weekday: f });
+    main.innerHTML = `<section class="hero"><img src="assets/thumbs/${D.ex[0]}-hero.jpg" alt=""><div class="wrap"><div class="tx"><h1>${w(new Date(now).getHours() < 12 ? 'hi0' : 'hi1')}</h1><p>${S.active ? w('wip') : L0.length ? w('upnext') : w('wel')}</p><p class="nxd">${w('day')} ${bdi(d + 1)}: ${t(D.t)}</p><button class="btn" id="go" type="button">${w(S.active ? 'resume' : 'start')}</button></div></div></section>
+    <div class="wrap home">${dn ? `<section class="won" role="status"><h2>${w('bravo')} ${t(DAYS[dn.day].t)}</h2><p>${bdi(dn.sets)} ${w('tset')}${S.lang === 'ar' ? '، ' : ', '}${bdi(dn.min)} ${w('min')}</p>${dn.fresh.map(i => `<p class="fresh">${ico.check}<span>${w('newm')}: <b>${t(M[i].n)}</b></span></p>`).join('')}</section>` : ''}
+    <section><h2>${w('thisweek')}</h2><ol class="wk">${[0, 1, 2, 3, 4, 5, 6].map(i => `<li class="${on.has(i) ? 'y' : ''} ${i === today ? 't' : ''}" aria-label="${dname(i, 'long')}: ${w(on.has(i) ? 'trained' : 'nott')}"><i>${on.has(i) ? ico.check : ''}</i><small>${dname(i, 'short')}</small></li>`).join('')}</ol>
+    <div class="goal"><span>${w('goal')}</span><div class="step"><button type="button" data-g="-1" aria-label="${w('less')}">−</button><b id="gv">${g} ${S.lang === 'ar' && (g < 3) ? ['', 'يوم', 'يومان'][g].trim() : S.lang === 'en' && g === 1 ? 'day' : w('days')}</b><button type="button" data-g="1" aria-label="${w('more')}">+</button></div></div>
+    <p class="mute">${on.size >= g ? w('hit') : `${w('left')}: ${bdi(g - on.size)}`}</p></section>
+    <div class="nums two2"><div><b id="tot">${L0.length}</b><small>${w('total')}</small></div><div><b id="stk">${streak(L0)}</b><small>${w('streak')}</small></div></div>
+    <section><h2>${w('miles')}</h2>${nx ? `<div class="nextm"><small class="mute">${w('nextm')}</small><b>${t(nx.n)}</b><div class="meter" role="progressbar" aria-label="${t(nx.n)}" aria-valuemin="0" aria-valuemax="${nx.need}" aria-valuenow="${nx.have}"><i style="width:${nx.have / nx.need * 100}%"></i></div><small class="mute"><bdi dir="ltr">${nx.have} / ${nx.need}</bdi></small></div>` : `<p>${w('allm')}</p>`}
+    <ol class="miles">${M.map(m => `<li class="${m.ok ? 'y' : ''}"><i>${m.ok ? ico.check : ''}</i><span>${t(m.n)}</span><small>${m.ok ? `${w('got')} ${date(num(m.at))}` : `<bdi dir="ltr">${m.have} / ${m.need}</bdi>`}</small></li>`).join('')}</ol></section></div>`;
+    $('#go').onclick = () => { if (!S.active) begin(d); location.hash = 'workout'; };
+    $('.goal').onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.g; S.goal = Math.min(7, Math.max(1, g + +k)); persist(); const y = scrollY; V.home(); scrollTo(0, y); $(`[data-g="${k}"]`).focus({ preventScroll: true }); };
+  },
   today() {
     const d = S.active ? S.active.day : pickDay ?? nextDay(), D = DAYS[d];
     main.innerHTML = `<section class="hero">${`<img src="assets/thumbs/${D.ex[0]}-hero.jpg" alt="">`}<div class="wrap"><div class="tx"><p>${w('day')} ${bdi(d + 1)}</p><h1>${t(D.t)}</h1><p>${bdi(5)} ${w('exs')}، ${w('about')} ${bdi(mins(d))} ${w('min')}</p><button class="btn" id="go" type="button">${w(S.active ? 'resume' : 'start')}</button></div></div></section>
@@ -184,14 +218,14 @@ const V = {
     const n = S.sessions.length, wk = S.sessions.filter(s => Date.now() - s.start < 6048e5).length, ts = S.sessions.reduce((a, s) => a + Object.values(s.sets).reduce((x, y) => x + y.length, 0), 0);
     if (!n) { main.innerHTML = `<div class="wrap"><h1 style="padding-block:14px 16px">${w('progress')}</h1><div class="empty"><p>${w('empty')}</p><a class="btn" href="#today">${w('start')}</a></div></div>`; return; }
     const used = ORDER.filter(id => S.sessions.some(s => s.sets[id]?.length)); if (!used.includes(lib.t)) lib.t = used[0];
-    main.innerHTML = `<div class="wrap"><h1 style="padding-block:14px 0">${w('progress')}</h1>${lib.saved ? `<p style="color:#6fd3a0;margin-top:8px" role="status">${w('sum')}</p>` : ''}<div class="nums"><div><b>${n}</b><small>${w('sessions')}</small></div><div><b>${wk}</b><small>${w('week')}</small></div><div><b>${ts}</b><small>${w('tset')}</small></div></div>
+    main.innerHTML = `<div class="wrap"><h1 style="padding-block:14px 0">${w('progress')}</h1><div class="nums"><div><b>${n}</b><small>${w('sessions')}</small></div><div><b>${wk}</b><small>${w('week')}</small></div><div><b>${ts}</b><small>${w('tset')}</small></div></div>
     <h2>${w('trend')}</h2><select id="tsel" aria-label="${w('trend')}">${used.map(id => `<option value="${id}" ${id === lib.t ? 'selected' : ''}>${nm(EX[id])}</option>`).join('')}</select><div id="chart" style="margin-block:12px 28px"></div><h2>${w('hist')}</h2>
-    ${[...S.sessions].reverse().map(s => `<details class="ses"><summary><span>${t(DAYS[num(s.day)].t)}</span><small class="mute">${date(num(s.start))}</small></summary>${DAYS[num(s.day)].ex.filter(id => s.sets[id]?.length).map(id => `<p><b style="font-weight:600">${nm(EX[id])}</b><br><span class="mute">${s.sets[id].map(x => `<bdi dir="ltr">${num(x.w)} × ${num(x.r)}</bdi>`).join(S.lang === 'ar' ? '، ' : ', ')}</span></p>`).join('')}<button type="button" class="del" data-s="${num(s.start)}">${w('del')}</button></details>`).join('')}</div>`; lib.saved = 0;
+    ${[...S.sessions].reverse().map(s => `<details class="ses"><summary><span>${t(DAYS[num(s.day)].t)}</span><small class="mute">${date(num(s.start))}</small></summary>${DAYS[num(s.day)].ex.filter(id => s.sets[id]?.length).map(id => `<p><b style="font-weight:600">${nm(EX[id])}</b><br><span class="mute">${s.sets[id].map(x => `<bdi dir="ltr">${num(x.w)} × ${num(x.r)}</bdi>`).join(S.lang === 'ar' ? '، ' : ', ')}</span></p>`).join('')}<button type="button" class="del" data-s="${num(s.start)}">${w('del')}</button></details>`).join('')}</div>`;
     chart(); $('#tsel').onchange = e => { lib.t = e.target.value; chart(); };
     $$('.ses .del').forEach(b => b.onclick = () => { if (!b.arm) { b.arm = 1; b.textContent = w('delsure'); return; } const s = S.sessions.find(x => x.start === +b.dataset.s); S.sessions = S.sessions.filter(x => x !== s); S.gone[s.id] = 1; persist(); push({ id: s.id, deleted: true }); draw(true); });
   }
 };
-const lib = { q: '', c: '', t: null, saved: 0 };
+const lib = { q: '', c: '', t: null, done: null };
 const tempo = e => { const first = window.Motions?.[ORDER.find(i => EX[i] === e)]?.first, k = ['lower', 'pause', 'lift', 'squeeze'], ord = (first || (/bench|press$|incline|squat|rdl/.test(ORDER.find(i => EX[i] === e)) ? 'ecc' : 'con')) === 'ecc' ? [0, 1, 2, 3] : [2, 3, 0, 1]; return `<div class="tempo">${ord.filter(i => e.tempo[i]).map(i => `<div style="${i % 2 ? '' : 'min-width:' + (18 + e.tempo[i] * 4) + '%'}"><b>${e.tempo[i]}</b>${w('sec')} · ${w(k[i])}</div>`).join('')}</div>`; };
 const chart = () => {
   const id = lib.t, e = EX[id], pts = S.sessions.filter(s => s.sets[id]?.length).map(s => ({ t: s.start, w: Math.max(...s.sets[id].map(x => num(x.w))), r: Math.max(...s.sets[id].map(x => num(x.r))) })).slice(-12), box = $('#chart'); if (pts.length < 2) { box.innerHTML = `<p class="mute">${w('trend1')}</p>`; return; }
@@ -215,7 +249,8 @@ const drawSets = id => {
 const finish = () => {
   const A = S.active, sets = {}; for (const id in A.sets) { const d = A.sets[id].filter(s => s.done).map(s => ({ w: num(s.w), r: num(s.r) })); if (d.length) sets[id] = d; }
   if (!Object.keys(sets).length) { $('#warn').textContent = w('nosets'); return; }
-  const s = { id: 's' + A.start, day: A.day, start: A.start, end: Date.now(), sets }; S.sessions.push(s); S.active = null; pickDay = null; stopRest(); persist(); push(s); lib.saved = 1; lib.t = Object.keys(sets)[0]; location.hash = 'progress';
+  const s = { id: 's' + A.start, day: A.day, start: A.start, end: Date.now(), sets }, was = miles(S.sessions).map(m => m.ok); S.sessions.push(s); S.active = null; pickDay = null; stopRest(); persist(); push(s); lib.t = Object.keys(sets)[0];
+  lib.done = { day: s.day, min: Math.max(1, Math.round((s.end - s.start) / 60000)), sets: Object.values(sets).reduce((a, x) => a + x.length, 0), fresh: miles(S.sessions).flatMap((m, i) => m.ok && !was[i] ? [i] : []) }; location.hash = 'home';
 };
 /* rest timer: based on the clock, so it stays right when the phone sleeps */
 let ac = null; const beep = () => { try { [0, .22, .44].forEach((d, i) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = i === 2 ? 1175 : 880; g.gain.setValueAtTime(.25, ac.currentTime + d); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + d + .18); o.connect(g).connect(ac.destination); o.start(ac.currentTime + d); o.stop(ac.currentTime + d + .2); }); } catch {} navigator.vibrate?.([200, 100, 200]); };
@@ -231,15 +266,18 @@ const showRest = () => {
 };
 
 /* ---------- router ---------- */
-const route = () => { const h = location.hash.slice(1); if (h.startsWith('ex-') && EX[h.slice(3)]) return h; return ['today', 'library', 'progress', 'workout'].includes(h) ? h : 'today'; };
+const route = () => { const h = location.hash.slice(1); if (h.startsWith('ex-') && EX[h.slice(3)]) return h; return ['home', 'today', 'library', 'progress', 'workout'].includes(h) ? h : 'home'; };
 const draw = keep => {
   const r = route(), y = scrollY; document.documentElement.lang = S.lang; document.documentElement.dir = S.lang === 'ar' ? 'rtl' : 'ltr'; if (stage.classList.contains('full')) setFull(false);
   $('#brand').textContent = w('brand'); $('#lang').textContent = S.lang === 'ar' ? 'English' : 'العربية'; $('#lang').lang = S.lang === 'ar' ? 'en' : 'ar';
-  const tab = r === 'workout' ? 'today' : r.startsWith('ex-') ? 'library' : r; $('#tabs').innerHTML = ['today', 'library', 'progress'].map(k => `<a href="#${k === 'today' && S.active ? 'workout' : k}" ${k === tab ? 'aria-current="page"' : ''}>${w(k)}</a>`).join('');
+  const tab = r === 'workout' ? 'today' : r.startsWith('ex-') ? 'library' : r; $('#tabs').innerHTML = ['home', 'today', 'library', 'progress'].map(k => `<a href="#${k === 'today' && S.active ? 'workout' : k}" ${k === tab ? 'aria-current="page"' : ''}>${w(k)}</a>`).join('');
   if (r.startsWith('ex-')) V.ex(r.slice(3)); else V[r](); labelStage(); lastK = ''; showRest(); if (keep !== true) scrollTo(0, 0); else scrollTo(0, y);
 };
 $('#lang').onclick = () => { S.lang = S.lang === 'ar' ? 'en' : 'ar'; persist(); draw(true); };
 addEventListener('hashchange', draw); addEventListener('pagehide', persist);
 draw(); cloud();
-if ('serviceWorker' in navigator && top === self && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && top === self && location.protocol.startsWith('http')) {
+  /* a new release takes over at once, but never in the middle of a workout */
+  const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !S.active && route() === 'home') location.reload(); }); navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 }
