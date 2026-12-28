@@ -1,5 +1,5 @@
 /* Offline cache: app, 3D model and pictures are stored on first visit. Bump V on every release. */
-const V = 'fiveday-2';
+const V = 'fiveday-3';
 const IDS = 'bench incline fly pushdown ohext pulldown row cablerow curl hammer squat legpress legext legcurl calf ohp lateral facepull crunch legraise rdl hipthrust pullup dbpress seatedcalf'.split(' ');
 const FILES = ['./', 'index.html', 'app.css', 'manifest.json', 'js/data1.js', 'js/data2.js', 'js/app.js', 'js/engine.js', 'js/motions.js', 'assets/three.min.js', 'assets/body.js', 'assets/icon.png',
   ...IDS.map(i => `assets/thumbs/${i}.jpg`), ...['bench', 'pulldown', 'squat', 'ohp', 'rdl'].map(i => `assets/thumbs/${i}-hero.jpg`)];

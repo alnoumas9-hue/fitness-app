@@ -69,3 +69,4 @@ bdi{unicode-bidi:isolate}
 .nextm{background:var(--panel);border-radius:14px;padding:14px 16px;display:grid;gap:6px}.nextm b{font-size:20px;font-weight:600}.meter{height:10px;border-radius:5px;background:#3a3d44;overflow:hidden}.meter i{display:block;height:100%;background:var(--red);border-radius:5px}
 .miles{list-style:none;padding:0;margin-top:14px}.miles li{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;align-items:center;padding-block:9px;position:relative;color:var(--mute)}.miles li.y{color:var(--ink)}.miles i{width:34px;height:34px;border-radius:50%;background:#3a3d44;display:grid;place-content:center;z-index:1}.miles small{font-size:14px;color:var(--mute)}.miles li:not(:last-child):after{content:"";position:absolute;inset-inline-start:16px;top:50%;height:100%;width:2px;background:#3a3d44}
 @media(max-width:420px){#tabs a{font-size:15px}}
+.hero h1 .who{display:block;font-size:.72em;line-height:1.35;margin-top:4px}

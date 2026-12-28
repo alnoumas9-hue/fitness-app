@@ -74,6 +74,7 @@ const weekOf = (ms, off = 0) => { const d = midnight(ms); return new Date(d.getF
 const goalOf = () => Math.min(7, Math.max(1, Math.round(num(S.goal)) || 5));
 const weekDays = (list, wk) => new Set(list.filter(s => weekOf(num(s.start)) === wk).map(s => new Date(num(s.start)).getDay()));
 const streak = list => { let n = 0, i = weekDays(list, weekOf(Date.now())).size >= goalOf() ? 0 : -1; while (weekDays(list, weekOf(Date.now(), i)).size >= goalOf()) { n++; i--; } return n; };
+const OWNER = 'Waleed Alnoumas'; /* name shown in the greeting */
 const MILES = [[1, 'First workout', 'أول تمرين'], [5, '5 workouts', '5 تمارين'], [10, '10 workouts', '10 تمارين'], [25, '25 workouts', '25 تمرينًا'], [50, '50 workouts', '50 تمرينًا'], [100, '100 workouts', '100 تمرين'], [200, '200 workouts', '200 تمرين']];
 const miles = list => {
   const out = MILES.map(m => ({ n: [m[1], m[2]], have: Math.min(list.length, m[0]), need: m[0], at: list[m[0] - 1]?.start }));
@@ -161,7 +162,7 @@ const V = {
   home() {
     const L0 = S.sessions, d = S.active ? S.active.day : nextDay(), D = DAYS[d], now = Date.now(), wk = weekOf(now), on = weekDays(L0, wk), g = goalOf(), M = miles(L0), nx = M.filter(m => !m.ok).sort((a, b) => b.have / b.need - a.have / a.need)[0], today = new Date(now).getDay(), dn = lib.done; lib.done = null;
     const dname = (i, f) => new Date(2023, 0, 1 + i).toLocaleDateString(S.lang === 'ar' ? 'ar' : 'en-GB', { weekday: f });
-    main.innerHTML = `<section class="hero"><img src="assets/thumbs/${D.ex[0]}-hero.jpg" alt=""><div class="wrap"><div class="tx"><h1>${w(new Date(now).getHours() < 12 ? 'hi0' : 'hi1')}</h1><p>${S.active ? w('wip') : L0.length ? w('upnext') : w('wel')}</p><p class="nxd">${w('day')} ${bdi(d + 1)}: ${t(D.t)}</p><button class="btn" id="go" type="button">${w(S.active ? 'resume' : 'start')}</button></div></div></section>
+    main.innerHTML = `<section class="hero"><img src="assets/thumbs/${D.ex[0]}-hero.jpg" alt=""><div class="wrap"><div class="tx"><h1>${w(new Date(now).getHours() < 12 ? 'hi0' : 'hi1')}<span class="who"><bdi>${OWNER}</bdi></span></h1><p>${S.active ? w('wip') : L0.length ? w('upnext') : w('wel')}</p><p class="nxd">${w('day')} ${bdi(d + 1)}: ${t(D.t)}</p><button class="btn" id="go" type="button">${w(S.active ? 'resume' : 'start')}</button></div></div></section>
     <div class="wrap home">${dn ? `<section class="won" role="status"><h2>${w('bravo')} ${t(DAYS[dn.day].t)}</h2><p>${bdi(dn.sets)} ${w('tset')}${S.lang === 'ar' ? '، ' : ', '}${bdi(dn.min)} ${w('min')}</p>${dn.fresh.map(i => `<p class="fresh">${ico.check}<span>${w('newm')}: <b>${t(M[i].n)}</b></span></p>`).join('')}</section>` : ''}
     <section><h2>${w('thisweek')}</h2><ol class="wk">${[0, 1, 2, 3, 4, 5, 6].map(i => `<li class="${on.has(i) ? 'y' : ''} ${i === today ? 't' : ''}" aria-label="${dname(i, 'long')}: ${w(on.has(i) ? 'trained' : 'nott')}"><i>${on.has(i) ? ico.check : ''}</i><small>${dname(i, 'short')}</small></li>`).join('')}</ol>
     <div class="goal"><span>${w('goal')}</span><div class="step"><button type="button" data-g="-1" aria-label="${w('less')}">−</button><b id="gv">${g} ${S.lang === 'ar' && (g < 3) ? ['', 'يوم', 'يومان'][g].trim() : S.lang === 'en' && g === 1 ? 'day' : w('days')}</b><button type="button" data-g="1" aria-label="${w('more')}">+</button></div></div>
