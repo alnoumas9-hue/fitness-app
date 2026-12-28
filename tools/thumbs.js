@@ -1,0 +1,10 @@
+// node tools/thumbs.js : renders library pictures from the same 3D engine
+const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),R=path.join(__dirname,'..')+'/';
+(async()=>{const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});const pg=await b.newPage();pg.on('pageerror',e=>console.log('ERR',e.message));
+await pg.setContent('<canvas id=c></canvas>');for(const f of ['assets/three.min.js','assets/body.js','js/data1.js','js/data2.js','js/engine.js','js/motions.js'])await pg.addScriptTag({path:R+f});
+fs.mkdirSync(R+'assets/thumbs',{recursive:true});await pg.evaluate(()=>{Engine.init(document.getElementById('c'));Engine.resize(64,64,1)});
+const P={bench:.35,incline:.35,dbpress:.35,squat:.05,legpress:.35,rdl:.12,ohp:.8,row:.8,pullup:.75,lateral:.9,crunch:.12,legraise:.95,calf:1,facepull:1,fly:.75,ohext:.35,pushdown:.7,seatedcalf:.7,hipthrust:1,pulldown:.55,curl:.65,hammer:.65};
+const shot=(id,w,h,z,sh)=>pg.evaluate(([id,p,w,h,z,sh])=>{const e=EX[id],m=k=>Object.fromEntries(e[k].map(x=>[x[0],1])),M=Motions[id];const c=document.createElement('canvas'),o=document.createElement('canvas');c.width=w*2;c.height=h*2;o.width=w;o.height=h;const g=o.getContext('2d'),gr=g.createRadialGradient(w/2,h*.4,0,w/2,h*.4,w*.75);gr.addColorStop(0,sh?'#26282d':'#3b3e45');gr.addColorStop(1,'#26282d');g.fillStyle=gr;g.fillRect(0,0,w,h);
+Engine.load(M,m('p'),m('s'));Engine.pose(p);Engine.pulse(.6);Engine.snap(c.getContext('2d'),w*2,h*2,a=>({th:M.view[0],ph:M.view[1],d:Engine.fitDist(M.fit[2]*z,a),tx:0,ty:M.fit[0],tz:M.fit[1]}));g.imageSmoothingQuality='high';g.drawImage(c,0,0,w,h);return o.toDataURL(sh==2?'image/png':'image/jpeg',.84)},[id,P[id]??.6,w,h,z,sh]);
+const save=(f,d)=>fs.writeFileSync(R+'assets/'+f,Buffer.from(d.split(',')[1],'base64'));
+const ids=await pg.evaluate(()=>Object.keys(EX));for(const id of ids)save(`thumbs/${id}.jpg`,await shot(id,320,320,.84,0));for(const id of ['bench','pulldown','squat','ohp','rdl'])save(`thumbs/${id}-hero.jpg`,await shot(id,720,760,.8,1));save('icon.png',await shot('curl',512,512,.6,2));await b.close();console.log(ids.length)})()
