@@ -92,8 +92,12 @@ function ik(root, target, l1, l2, pole) {
   const mid = root.clone().addScaledVector(d, a).addScaledVector(p, h);
   return { mid, end: root.clone().addScaledVector(d, L), err };
 }
-/* pose: {pel:[y,z], pitch, lum, tho, neck, head, arm:{...}, leg:{...}} */
+/* pose: {pel:[y,z], pitch, lum, tho, neck, head, arm:{...}, leg:{...}, L?:{arm,leg}}; L = a different left side, written in right-side coordinates */
 function solve(p) {
+  const res = solveSide(p); if (!p.L) return res;
+  const l = solveSide({ ...p, ...p.L }); res.oL = l.o; res.info.L = l.info; res.info.err = Math.max(res.info.err, l.info.err); return res;
+}
+function solveSide(p) {
   const o = {}, set = (n, pos, q) => { o[n] = { pos: pos.clone(), q: q.clone() }; };
   const off = (a, b, q) => J[b].clone().sub(J[a]).applyQuaternion(q);
   const qp = rx(p.pitch || 0), pp = v(0, p.pel[0], p.pel[1]); set('pelvis', pp, qp);
@@ -142,7 +146,7 @@ function solve(p) {
 }
 function apply(res) {
   const { bones, names, NB } = bodyInfo;
-  names.forEach((n, i) => { const r = res.o[n]; bones[i].position.copy(r.pos); bones[i].quaternion.copy(r.q); bones[i + NB].position.set(-r.pos.x, r.pos.y, r.pos.z); bones[i + NB].quaternion.set(r.q.x, -r.q.y, -r.q.z, r.q.w); });
+  names.forEach((n, i) => { const r = res.o[n]; bones[i].position.copy(r.pos); bones[i].quaternion.copy(r.q); const l = (res.oL || res.o)[n]; bones[i + NB].position.set(-l.pos.x, l.pos.y, l.pos.z); bones[i + NB].quaternion.set(l.q.x, -l.q.y, -l.q.z, l.q.w); });
 }
 const restPose = () => { const o = {}; for (const n in J) o[n] = { pos: J[n], q: new Q4() }; return { o, info: {} }; };
 
